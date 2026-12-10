@@ -9,23 +9,26 @@ import (
 	"strings"
 )
 
-// EFF's long word list includes a dice-roll index before each word.
+// EFF's short word list includes a dice-roll index before each word.
 //
-//go:embed eff_large_wordlist.txt
+//go:embed eff_short_wordlist.txt
 var effWordList string
 
 var passphraseWords = func() []string {
 	fields := strings.Fields(effWordList)
 	words := make([]string, 0, len(fields)/2)
 	for i := 1; i < len(fields); i += 2 {
-		words = append(words, fields[i])
+		// Reserve hyphens for word boundaries.
+		if !strings.Contains(fields[i], "-") {
+			words = append(words, fields[i])
+		}
 	}
 
 	return words
 }()
 
 const (
-	minPassphraseWords = 6
+	minPassphraseWords = 8
 	maxPassphraseWords = 64
 )
 
@@ -38,7 +41,7 @@ func PassphraseEntropy(wordCount int) (float64, error) {
 	return CalculateEntropy(len(passphraseWords), wordCount)
 }
 
-// GeneratePassphrase draws independent words from the EFF long word list.
+// GeneratePassphrase draws independent words from the EFF short word list and joins them with hyphens.
 // If beacon is non-nil, its public bytes are mixed with fresh local randomness.
 func GeneratePassphrase(wordCount int, beacon *[64]byte) (string, error) {
 	random := rand.Reader
@@ -64,5 +67,5 @@ func generatePassphrase(wordCount int, random io.Reader) (string, error) {
 		words[i] = passphraseWords[index.Int64()]
 	}
 
-	return strings.Join(words, " "), nil
+	return strings.Join(words, "-"), nil
 }

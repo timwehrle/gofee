@@ -14,7 +14,7 @@ import (
 
 const (
 	defaultLength          = 20
-	defaultPassphraseWords = 6
+	defaultPassphraseWords = 8
 )
 
 // GoReleaser and Homebrew set version at link time.
@@ -51,7 +51,8 @@ func newRootCommand(fetchPulse func(context.Context) (curby.Pulse, error)) *cobr
 	flags.BoolVarP(&opts.excludeUppers, "exclude-uppers", "u", false, "exclude uppercase letters")
 	flags.BoolVarP(&opts.excludeDigits, "exclude-digits", "d", false, "exclude digits")
 	flags.BoolVarP(&opts.excludeSymbols, "exclude-symbols", "s", false, "exclude symbols")
-	flags.IntVarP(&opts.length, "length", "l", defaultLength, "password length in characters or memorable passphrase length in words (default 6 for memorable)")
+	flags.IntVarP(&opts.length, "length", "l", defaultLength,
+		fmt.Sprintf("password length in characters or passphrase length in words (default %d for memorable)", defaultPassphraseWords))
 	flags.StringVarP(&opts.passwordType, "type", "t", "", "generation mode: pin or memorable (word passphrase)")
 	flags.BoolVarP(&opts.quiet, "quiet", "q", false, "print only the password")
 	flags.BoolVar(&opts.quantum, "quantum", false, "mix a public CURBy quantum result with local randomness")

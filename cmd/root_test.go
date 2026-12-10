@@ -77,7 +77,7 @@ func TestQuantumRejectsInvalidInputBeforeFetch(t *testing.T) {
 		want string
 	}{
 		{name: "zero length", args: []string{"--length", "0"}, want: "length must be greater than 0"},
-		{name: "short passphrase", args: []string{"--type", "memorable", "--length", "5"}, want: "passphrase length"},
+		{name: "short passphrase", args: []string{"--type", "memorable", "--length", "7"}, want: "passphrase length"},
 		{name: "short PIN", args: []string{"--type", "pin", "--length", "5"}, want: "length must be >= 6"},
 		{name: "long password", args: []string{"--length", "4097"}, want: "length must be <= 4096"},
 		{name: "empty alphabet", args: []string{"-wuds"}, want: "no characters available"},
@@ -117,10 +117,10 @@ func TestMemorablePassphrase(t *testing.T) {
 		quantum   bool
 		entropy   string
 	}{
-		{name: "default length", wordCount: 6, entropy: "Entropy: 77.55 bits\n"},
-		{name: "explicit length", flags: []string{"--length", "8"}, wordCount: 8, entropy: "Entropy: 103.40 bits\n"},
-		{name: "quantum", flags: []string{"--quantum"}, wordCount: 6, quantum: true, entropy: "CURBy quantum round 42 (1970-01-01T00:00:00Z)\nEntropy: 77.55 bits\n"},
-		{name: "quiet", flags: []string{"--quiet"}, wordCount: 6},
+		{name: "default length", wordCount: 8, entropy: "Entropy: 82.71 bits\n"},
+		{name: "explicit length", flags: []string{"--length", "9"}, wordCount: 9, entropy: "Entropy: 93.05 bits\n"},
+		{name: "quantum", flags: []string{"--quantum"}, wordCount: 8, quantum: true, entropy: "CURBy quantum round 42 (1970-01-01T00:00:00Z)\nEntropy: 82.71 bits\n"},
+		{name: "quiet", flags: []string{"--quiet"}, wordCount: 8},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fetched := false
@@ -141,9 +141,14 @@ func TestMemorablePassphrase(t *testing.T) {
 			}
 
 			phrase, newline := strings.CutSuffix(stdout.String(), "\n")
-			if !newline || strings.ContainsRune(phrase, '\n') || len(strings.Fields(phrase)) != test.wordCount ||
-				strings.Trim(phrase, "abcdefghijklmnopqrstuvwxyz- ") != "" {
-				t.Fatalf("expected one line containing %d words", test.wordCount)
+			words := strings.Split(phrase, "-")
+			if !newline || len(words) != test.wordCount {
+				t.Fatalf("expected one line containing %d hyphen-separated words", test.wordCount)
+			}
+			for _, word := range words {
+				if len(word) < 3 || len(word) > 5 || strings.Trim(word, "abcdefghijklmnopqrstuvwxyz") != "" {
+					t.Fatal("expected short lowercase words")
+				}
 			}
 			if stderr.String() != test.entropy {
 				t.Fatalf("got diagnostics %q, want %q", stderr.String(), test.entropy)
