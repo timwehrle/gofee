@@ -17,16 +17,21 @@ func Generate(length int, cfg PasswordConfig) (string, string, error) {
 // GenerateWithBeacon is like Generate, but mixes the public beacon value into
 // the random stream. Password secrecy relies on the system random source.
 func GenerateWithBeacon(length int, cfg PasswordConfig, beacon [64]byte) (string, string, error) {
-	return generate(length, cfg, &beaconReader{value: beacon})
+	return generateWithBeacon(length, cfg, beacon, rand.Reader)
+}
+
+func generateWithBeacon(length int, cfg PasswordConfig, beacon [64]byte, local io.Reader) (string, string, error) {
+	return generate(length, cfg, &beaconReader{value: beacon, local: local})
 }
 
 type beaconReader struct {
+	local  io.Reader
 	value  [64]byte
 	offset int
 }
 
 func (r *beaconReader) Read(p []byte) (int, error) {
-	n, err := io.ReadFull(rand.Reader, p)
+	n, err := io.ReadFull(r.local, p)
 
 	// XOR with a public mask preserves uniformity when the local bytes are
 	// independent of the mask.
@@ -38,9 +43,15 @@ func (r *beaconReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func generate(length int, cfg PasswordConfig, random io.Reader) (string, string, error) {
+// Validate reports whether Generate can use cfg to produce a password of length bytes.
+// It does not read randomness.
+func (cfg PasswordConfig) Validate(length int) error {
+	return cfg.validate(length, len(selectedSets(cfg)))
+}
+
+func (cfg PasswordConfig) validate(length, classCount int) error {
 	if length <= 0 {
-		return "", "", errors.New("length must be greater than 0")
+		return errors.New("length must be greater than 0")
 	}
 
 	minLen := cfg.MinLength
@@ -48,22 +59,30 @@ func generate(length int, cfg PasswordConfig, random io.Reader) (string, string,
 		minLen = cfg.MinPINLength
 	}
 	if minLen > 0 && length < minLen {
-		return "", "", fmt.Errorf("length must be >= %d", minLen)
+		return fmt.Errorf("length must be >= %d", minLen)
 	}
 	if cfg.MaxLength > 0 && length > cfg.MaxLength {
-		return "", "", fmt.Errorf("length must be <= %d", cfg.MaxLength)
+		return fmt.Errorf("length must be <= %d", cfg.MaxLength)
 	}
 
+	if classCount == 0 {
+		return errors.New("no characters available (check excludes or type)")
+	}
+	if cfg.RequireClasses && length < classCount {
+		return fmt.Errorf("length must be >= %d to include all selected character classes", classCount)
+	}
+
+	return nil
+}
+
+func generate(length int, cfg PasswordConfig, random io.Reader) (string, string, error) {
 	sets := selectedSets(cfg)
-	charset := strings.Join(sets, "")
-	if charset == "" {
-		return "", "", errors.New("no characters available (check excludes or type)")
+	if err := cfg.validate(length, len(sets)); err != nil {
+		return "", "", err
 	}
 
+	charset := strings.Join(sets, "")
 	requireClasses := cfg.RequireClasses && len(sets) > 1
-	if requireClasses && length < len(sets) {
-		return "", "", fmt.Errorf("length must be >= %d to include all selected character classes", len(sets))
-	}
 
 	password := make([]byte, length)
 	filled := 0

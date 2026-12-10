@@ -69,3 +69,41 @@ func TestRootCommand(t *testing.T) {
 		})
 	}
 }
+
+func TestQuantumRejectsInvalidInputBeforeFetch(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "zero length", args: []string{"--length", "0"}, want: "length must be greater than 0"},
+		{name: "short PIN", args: []string{"--type", "pin", "--length", "5"}, want: "length must be >= 6"},
+		{name: "long password", args: []string{"--length", "4097"}, want: "length must be <= 4096"},
+		{name: "empty alphabet", args: []string{"-wuds"}, want: "no characters available"},
+		{name: "unknown type", args: []string{"--type", "pni"}, want: "unknown password type"},
+		{name: "positional argument", args: []string{"extra"}, want: "unknown command"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fetched := false
+			root := newRootCommand(func(context.Context) (curby.Pulse, error) {
+				fetched = true
+				return curby.Pulse{}, errors.New("unexpected beacon fetch")
+			})
+			var stdout, stderr bytes.Buffer
+			root.SetOut(&stdout)
+			root.SetErr(&stderr)
+			root.SetArgs(append([]string{"--quantum"}, test.args...))
+
+			err := root.Execute()
+			if fetched {
+				t.Fatal("invalid input triggered a beacon fetch")
+			}
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("got error %v, want an error containing %q", err, test.want)
+			}
+			if stdout.Len() != 0 {
+				t.Fatal("invalid input produced stdout")
+			}
+		})
+	}
+}

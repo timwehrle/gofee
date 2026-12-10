@@ -40,3 +40,26 @@ func TestGenerateOneCharacterPerRequiredClass(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateWithBeaconMixesBytesBeforeSampling(t *testing.T) {
+	config := PasswordConfig{Type: "pin"}
+	for _, test := range []struct {
+		name   string
+		beacon [64]byte
+		want   string
+	}{
+		{name: "zero mask", want: "123"},
+		{name: "nonzero mask", beacon: [64]byte{4, 4, 4}, want: "567"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			local := strings.NewReader("\x01\x02\x03")
+			password, _, err := generateWithBeacon(len(test.want), config, test.beacon, local)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if password != test.want {
+				t.Fatalf("got PIN %q, want %q", password, test.want)
+			}
+		})
+	}
+}

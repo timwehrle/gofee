@@ -40,6 +40,7 @@ func newRootCommand(fetchPulse func(context.Context) (curby.Pulse, error)) *cobr
 		Short:        "Generate passwords with a configurable character set.",
 		Example:      "  gofee --length 20 --exclude-lowers\n  gofee --type pin --length 6\n  gofee --quantum",
 		SilenceUsage: true,
+		Args:         cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			return opts.run(command, fetchPulse)
 		},
@@ -59,6 +60,12 @@ func newRootCommand(fetchPulse func(context.Context) (curby.Pulse, error)) *cobr
 }
 
 func (opts options) run(command *cobra.Command, fetchPulse func(context.Context) (curby.Pulse, error)) error {
+	switch opts.passwordType {
+	case "", "pin", "memorable":
+	default:
+		return fmt.Errorf("unknown password type %q (want pin or memorable)", opts.passwordType)
+	}
+
 	config := gofee.PasswordConfig{
 		IncludeLowers:  !opts.excludeLowers,
 		IncludeUppers:  !opts.excludeUppers,
@@ -75,6 +82,10 @@ func (opts options) run(command *cobra.Command, fetchPulse func(context.Context)
 	var err error
 	var pulse curby.Pulse
 	if opts.quantum {
+		if err := config.Validate(opts.length); err != nil {
+			return err
+		}
+
 		pulse, err = fetchPulse(command.Context())
 		if err != nil {
 			return err
