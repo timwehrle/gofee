@@ -20,6 +20,9 @@ const (
 	PATCH = 0
 )
 
+// GoReleaser sets version from the release tag at link time.
+var version string
+
 type options struct {
 	length         int
 	excludeLowers  bool
@@ -33,10 +36,14 @@ type options struct {
 
 func newRootCommand(fetchPulse func(context.Context) (curby.Pulse, error)) *cobra.Command {
 	var opts options
+	displayVersion := version
+	if displayVersion == "" {
+		displayVersion = fmt.Sprintf("%d.%d.%d", MAJOR, MINOR, PATCH)
+	}
 
 	root := &cobra.Command{
 		Use:          "gofee",
-		Version:      fmt.Sprintf("%d.%d.%d", MAJOR, MINOR, PATCH),
+		Version:      displayVersion,
 		Short:        "Generate passwords with a configurable character set.",
 		Example:      "  gofee --length 20 --exclude-lowers\n  gofee --type pin --length 6\n  gofee --quantum",
 		SilenceUsage: true,

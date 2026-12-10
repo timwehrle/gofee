@@ -23,4 +23,4 @@ audit: test
 
 .PHONY: build
 build:
-	goreleaser --snapshot --clean
+	goreleaser release --snapshot --clean

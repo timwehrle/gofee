@@ -14,4 +14,4 @@ go build .
 
 The password goes to stdout. The entropy upper bound and, in quantum mode, the pulse details go to stderr. Use `--quiet` to suppress them.
 
-Run tests with `make test`.
+Run tests with `make test`. With GoReleaser v2.19.0 installed, run `make build` to create snapshot archives in `dist/`.
