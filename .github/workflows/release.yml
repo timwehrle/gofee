@@ -33,3 +33,57 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  update-homebrew:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Update Homebrew formula
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          stable_tag='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! "$GITHUB_REF_NAME" =~ $stable_tag ]]; then
+            echo "Homebrew updates only for stable release tags."
+            exit 0
+          fi
+
+          endpoint="repos/$GITHUB_REPOSITORY/contents/Formula/gofee.rb"
+          archive_base="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/"
+          file=$(gh api "$endpoint?ref=main")
+          formula=$(jq -er '.content | @base64d' <<< "$file")
+          blob_sha=$(jq -er '.sha' <<< "$file")
+
+          current_url=$(sed -nE 's/^  url "([^"]+)"$/\1/p' <<< "$formula")
+          current_tag=${current_url#"$archive_base"}
+          current_tag=${current_tag%.tar.gz}
+          checksum_line='  sha256 "[0-9a-f]{64}"'
+          if [[ "$current_url" != "$archive_base$current_tag.tar.gz" ||
+                ! "$current_tag" =~ $stable_tag ||
+                $(grep -cEx "$checksum_line" <<< "$formula") != 1 ]]; then
+            echo "::error::Expected a stable source URL and checksum in Formula/gofee.rb"
+            exit 1
+          fi
+
+          # Compare component numbers so v0.10.0 sorts after v0.9.0.
+          newest=$(printf '%s\n' "$current_tag" "$GITHUB_REF_NAME" | sort -V | tail -n 1)
+          if [[ "$current_tag" == "$newest" ]]; then
+            echo "Homebrew already points to $current_tag."
+            exit 0
+          fi
+
+          archive_url="$archive_base$GITHUB_REF_NAME.tar.gz"
+          archive=$(mktemp)
+          trap 'rm -f -- "$archive"' EXIT
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            --output "$archive" "$archive_url"
+          checksum=$(sha256sum "$archive" | cut -d ' ' -f 1)
+
+          # The blob SHA prevents overwriting a concurrent formula update.
+          sed -E "s|^  url \"[^\"]+\"$|  url \"$archive_url\"|; s|^$checksum_line$|  sha256 \"$checksum\"|" <<< "$formula" |
+            jq -Rs --arg sha "$blob_sha" --arg message "chore(homebrew): update gofee to $GITHUB_REF_NAME" \
+              '{branch: "main", sha: $sha, message: $message, content: (. | @base64)}' |
+            gh api --method PUT "$endpoint" --input - --jq '.commit.html_url'
