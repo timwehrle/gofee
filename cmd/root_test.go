@@ -77,6 +77,7 @@ func TestQuantumRejectsInvalidInputBeforeFetch(t *testing.T) {
 		want string
 	}{
 		{name: "zero length", args: []string{"--length", "0"}, want: "length must be greater than 0"},
+		{name: "short passphrase", args: []string{"--type", "memorable", "--length", "5"}, want: "passphrase length"},
 		{name: "short PIN", args: []string{"--type", "pin", "--length", "5"}, want: "length must be >= 6"},
 		{name: "long password", args: []string{"--length", "4097"}, want: "length must be <= 4096"},
 		{name: "empty alphabet", args: []string{"-wuds"}, want: "no characters available"},
@@ -103,6 +104,49 @@ func TestQuantumRejectsInvalidInputBeforeFetch(t *testing.T) {
 			}
 			if stdout.Len() != 0 {
 				t.Fatal("invalid input produced stdout")
+			}
+		})
+	}
+}
+
+func TestMemorablePassphrase(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		flags     []string
+		wordCount int
+		quantum   bool
+		entropy   string
+	}{
+		{name: "default length", wordCount: 6, entropy: "Entropy: 77.55 bits\n"},
+		{name: "explicit length", flags: []string{"--length", "8"}, wordCount: 8, entropy: "Entropy: 103.40 bits\n"},
+		{name: "quantum", flags: []string{"--quantum"}, wordCount: 6, quantum: true, entropy: "CURBy quantum round 42 (1970-01-01T00:00:00Z)\nEntropy: 77.55 bits\n"},
+		{name: "quiet", flags: []string{"--quiet"}, wordCount: 6},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fetched := false
+			root := newRootCommand(func(context.Context) (curby.Pulse, error) {
+				fetched = true
+				return curby.Pulse{Round: 42, Timestamp: time.Unix(0, 0), Value: [64]byte{1}}, nil
+			})
+			var stdout, stderr bytes.Buffer
+			root.SetOut(&stdout)
+			root.SetErr(&stderr)
+			root.SetArgs(append([]string{"--type", "memorable"}, test.flags...))
+
+			if err := root.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if fetched != test.quantum {
+				t.Fatalf("beacon fetched = %t, want %t", fetched, test.quantum)
+			}
+
+			phrase, newline := strings.CutSuffix(stdout.String(), "\n")
+			if !newline || strings.ContainsRune(phrase, '\n') || len(strings.Fields(phrase)) != test.wordCount ||
+				strings.Trim(phrase, "abcdefghijklmnopqrstuvwxyz- ") != "" {
+				t.Fatalf("expected one line containing %d words", test.wordCount)
+			}
+			if stderr.String() != test.entropy {
+				t.Fatalf("got diagnostics %q, want %q", stderr.String(), test.entropy)
 			}
 		})
 	}

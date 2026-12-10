@@ -1,6 +1,6 @@
 # Gofee
 
-Generate passwords and PINs offline using Go's `crypto/rand`.
+Offline password, PIN, and passphrase generator.
 
 ## Install
 
@@ -9,19 +9,21 @@ brew tap timwehrle/gofee https://github.com/timwehrle/gofee
 brew install timwehrle/gofee/gofee
 ```
 
-From a clone, run `go build .` and use `./gofee`.
+From source, run `go build .`.
 
 ## Usage
 
 ```sh
 gofee --length 24
 gofee --type pin --length 6
+gofee --type memorable
 gofee --quantum
-gofee --help
 ```
 
-`--quantum` mixes the latest successful public [CURBy pulse](https://random.colorado.edu/) with fresh local randomness. The pulse may be historical. If the fetch fails or the response is invalid, Gofee exits with an error.
+- `memorable` defaults to six words. `--length` sets the word count (6–64).
+- `--quantum` mixes a public [CURBy pulse](https://random.colorado.edu/) with local randomness. Fetch failures stop generation.
+- `--quiet` suppresses diagnostics. The password still goes to stdout. On macOS, `gofee --quiet | pbcopy` copies it without displaying it. Clipboard history may retain it.
 
-The password goes to stdout. `--quiet` suppresses diagnostics on stderr. On macOS, `gofee --quiet | pbcopy` keeps the password out of terminal scrollback. Clipboard history and sync may retain it.
+Run `gofee --help` for all flags.
 
-Run tests with `make test`.
+Word list by Joseph Bonneau and EFF. [Source](https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt) · [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/)
