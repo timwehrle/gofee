@@ -2,6 +2,15 @@
 
 A Go CLI for generating passwords and PINs. It uses the system's cryptographic random source and runs offline by default.
 
+Install with Homebrew:
+
+```sh
+brew tap timwehrle/gofee https://github.com/timwehrle/gofee
+brew install timwehrle/gofee/gofee
+```
+
+Or build from source.
+
 ```sh
 go build .
 ./gofee --help
