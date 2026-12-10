@@ -54,7 +54,7 @@ jobs:
           endpoint="repos/$GITHUB_REPOSITORY/contents/Formula/gofee.rb"
           archive_base="https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/"
           file=$(gh api "$endpoint?ref=main")
-          formula=$(jq -er '.content | @base64d' <<< "$file")
+          formula=$(jq -er '.content | gsub("\\s"; "") | @base64d' <<< "$file")
           blob_sha=$(jq -er '.sha' <<< "$file")
 
           current_url=$(sed -nE 's/^  url "([^"]+)"$/\1/p' <<< "$formula")

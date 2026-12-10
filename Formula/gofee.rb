@@ -1,8 +1,8 @@
 class Gofee < Formula
   desc "Generate passwords and PINs from the command line"
   homepage "https://github.com/timwehrle/gofee"
-  url "https://github.com/timwehrle/gofee/archive/refs/tags/v0.2.0.tar.gz"
-  sha256 "b600dbb1792781e14cb6808656a00f381733182fdf9e99d75f0fe08974fce4d4"
+  url "https://github.com/timwehrle/gofee/archive/refs/tags/v0.2.1.tar.gz"
+  sha256 "f2567a506b74f2a1b590d821e616ea1bf66c83583118ea8cd82784a68d3edc92"
   license "MIT"
 
   depends_on "go" => :build
