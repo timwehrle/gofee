@@ -3,38 +3,34 @@ package gofee
 import (
 	"crypto/rand"
 	"fmt"
+	"io"
 	"math/big"
 )
 
-func mapToCharset(length int, charset string) (string, error) {
-	if length <= 0 {
-		return "", fmt.Errorf("length must be greater than 0")
-	}
-	l := int64(len(charset))
-	if l == 0 {
-		return "", fmt.Errorf("charset is empty")
+// fillFromCharset fills out with independent draws from a nonempty alphabet.
+func fillFromCharset(random io.Reader, out []byte, charset string) error {
+	bound := big.NewInt(int64(len(charset)))
+	for i := range out {
+		index, err := rand.Int(random, bound)
+		if err != nil {
+			return fmt.Errorf("select random character: %w", err)
+		}
+		out[i] = charset[index.Int64()]
 	}
 
-	out := make([]byte, length)
-	for i := range out {
-		n, err := rand.Int(rand.Reader, big.NewInt(l))
-		if err != nil {
-			return "", fmt.Errorf("rng failure: %w", err)
-		}
-		out[i] = charset[n.Int64()]
-	}
-	return string(out), nil
+	return nil
 }
 
-func secureShuffle(buf []byte) error {
-	// Fisher-Yates shuffle using crypto/rand
+func secureShuffle(random io.Reader, buf []byte) error {
 	for i := len(buf) - 1; i > 0; i-- {
-		n, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
+		n, err := rand.Int(random, big.NewInt(int64(i+1)))
 		if err != nil {
 			return fmt.Errorf("rng failure during shuffle: %w", err)
 		}
+
 		j := int(n.Int64())
 		buf[i], buf[j] = buf[j], buf[i]
 	}
+
 	return nil
 }

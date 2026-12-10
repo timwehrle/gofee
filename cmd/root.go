@@ -1,117 +1,119 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"os"
-	"regexp"
-	"strings"
+	"time"
 
-	"github.com/timwehrle/gofee/pkg/gofee"
-
-	"github.com/fatih/color"
 	"github.com/spf13/cobra"
+	"github.com/timwehrle/gofee/internal/curby"
+	"github.com/timwehrle/gofee/pkg/gofee"
 )
 
 const (
-	// The default length of the password
-	defaultLength int = 20
+	defaultLength = 20
 
 	MAJOR = 0
 	MINOR = 1
 	PATCH = 0
 )
 
-// Options for the generate command
-var options struct {
-	length       int
-	lowers       bool
-	uppers       bool
-	digits       bool
-	symbols      bool
-	passwordType string
-	quiet        bool
+type options struct {
+	length         int
+	excludeLowers  bool
+	excludeUppers  bool
+	excludeDigits  bool
+	excludeSymbols bool
+	passwordType   string
+	quiet          bool
+	quantum        bool
 }
 
-func init() {
-	rootCmd.Flags().BoolVarP(&options.lowers, "exclude-lowers", "w", false, "exclude lowercase letters")
-	rootCmd.Flags().BoolVarP(&options.uppers, "exclude-uppers", "u", false, "exclude uppercase letters")
-	rootCmd.Flags().BoolVarP(&options.digits, "exclude-digits", "d", false, "exclude digits")
-	rootCmd.Flags().BoolVarP(&options.symbols, "exclude-symbols", "s", false, "exclude symbols")
-	rootCmd.Flags().IntVarP(&options.length, "length", "l", defaultLength, "length of the password")
-	rootCmd.Flags().StringVarP(&options.passwordType, "type", "t", "", "type of password to generate (pin, memorable)")
-	rootCmd.Flags().BoolVarP(&options.quiet, "quiet", "q", false, "print only the password to stdout (no extra info)")
+func newRootCommand(fetchPulse func(context.Context) (curby.Pulse, error)) *cobra.Command {
+	var opts options
 
-	// Colorize the usage output
-	rootCmd.SetOutput(color.Output)
-	cobra.AddTemplateFunc("StyleHeading", color.New(color.FgGreen).SprintFunc())
-	usageTemplate := rootCmd.UsageTemplate()
-	usageTemplate = strings.NewReplacer(
-		`Usage:`, `{{StyleHeading "Usage:"}}`,
-		`Aliases:`, `{{StyleHeading "Aliases:"}}`,
-		`Examples:`, `{{StyleHeading "Examples:"}}`,
-		`Available Commands:`, `{{StyleHeading "Available Commands:"}}`,
-		`Flags:`, `{{StyleHeading "Flags:"}}`,
-	).Replace(usageTemplate)
-	re := regexp.MustCompile(`(?m)^Flags:\s*$`)
-	usageTemplate = re.ReplaceAllLiteralString(usageTemplate, `{{StyleHeading "Flags:"}}`)
-	rootCmd.SetUsageTemplate(usageTemplate)
+	root := &cobra.Command{
+		Use:          "gofee",
+		Version:      fmt.Sprintf("%d.%d.%d", MAJOR, MINOR, PATCH),
+		Short:        "Generate passwords with a configurable character set.",
+		Example:      "  gofee --length 20 --exclude-lowers\n  gofee --type pin --length 6\n  gofee --quantum",
+		SilenceUsage: true,
+		RunE: func(command *cobra.Command, _ []string) error {
+			return opts.run(command, fetchPulse)
+		},
+	}
+
+	flags := root.Flags()
+	flags.BoolVarP(&opts.excludeLowers, "exclude-lowers", "w", false, "exclude lowercase letters")
+	flags.BoolVarP(&opts.excludeUppers, "exclude-uppers", "u", false, "exclude uppercase letters")
+	flags.BoolVarP(&opts.excludeDigits, "exclude-digits", "d", false, "exclude digits")
+	flags.BoolVarP(&opts.excludeSymbols, "exclude-symbols", "s", false, "exclude symbols")
+	flags.IntVarP(&opts.length, "length", "l", defaultLength, "length of the password")
+	flags.StringVarP(&opts.passwordType, "type", "t", "", "type of password to generate (pin, memorable)")
+	flags.BoolVarP(&opts.quiet, "quiet", "q", false, "print only the password")
+	flags.BoolVar(&opts.quantum, "quantum", false, "mix a public CURBy quantum result with local randomness")
+
+	return root
 }
 
-var example = `
-gofee --length 20 --exclude-lowers
-gofee --length 12 -u -d 
-gofee --type pin --length 4
-`
+func (opts options) run(command *cobra.Command, fetchPulse func(context.Context) (curby.Pulse, error)) error {
+	config := gofee.PasswordConfig{
+		IncludeLowers:  !opts.excludeLowers,
+		IncludeUppers:  !opts.excludeUppers,
+		IncludeDigits:  !opts.excludeDigits,
+		IncludeSymbols: !opts.excludeSymbols,
+		Type:           opts.passwordType,
+		RequireClasses: true,
+		MinPINLength:   6,
+		MinLength:      8,
+		MaxLength:      4096,
+	}
 
-var long = `
-Gofee is a simple password generator that uses crypto/rand.
-It generates a password of a given length using a configurable character set.
-`
-
-var rootCmd = &cobra.Command{
-	Use:     "gofee",
-	Version: fmt.Sprintf("%d.%d.%d", MAJOR, MINOR, PATCH),
-	Example: example,
-	Short:   "Gofee is a simple password generator, reliable and secure.",
-	Long:    long,
-	Run: func(cmd *cobra.Command, args []string) {
-		config := gofee.PasswordConfig{
-			IncludeLowers:  !options.lowers,
-			IncludeUppers:  !options.uppers,
-			IncludeDigits:  !options.digits,
-			IncludeSymbols: !options.symbols,
-			Type:           options.passwordType,
-			RequireClasses: true,
-			MinPINLength:   6,
-			MinLength:      8,
-			MaxLength:      4096,
-		}
-
-		pw, charsetUsed, err := gofee.Generate(options.length, config)
+	var password, charset string
+	var err error
+	var pulse curby.Pulse
+	if opts.quantum {
+		pulse, err = fetchPulse(command.Context())
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			return err
 		}
+		password, charset, err = gofee.GenerateWithBeacon(opts.length, config, pulse.Value)
+	} else {
+		password, charset, err = gofee.Generate(opts.length, config)
+	}
+	if err != nil {
+		return err
+	}
 
-		size := len(charsetUsed)
-		entropy, err := gofee.CalculateEntropy(size, options.length)
+	if !opts.quiet {
+		entropy, err := gofee.CalculateEntropy(len(charset), opts.length)
 		if err != nil {
-			fmt.Fprint(os.Stderr, "Error calculating entropy:", err)
-			os.Exit(1)
+			return fmt.Errorf("calculate entropy: %w", err)
 		}
 
-		if !options.quiet {
-			fmt.Fprint(os.Stderr, "Entropy: ")
-			color.New(color.FgGreen).Fprintf(os.Stderr, "%.2f bits\n", entropy)
+		if opts.quantum {
+			fmt.Fprintf(command.ErrOrStderr(), "CURBy quantum round %d (%s)\n", pulse.Round, pulse.Timestamp.UTC().Format(time.RFC3339))
 		}
+		fmt.Fprintf(command.ErrOrStderr(), "Entropy upper bound: %.2f bits\n", entropy)
+	}
 
-		fmt.Fprintln(os.Stdout, pw)
-	},
+	if _, err := fmt.Fprintln(command.OutOrStdout(), password); err != nil {
+		return fmt.Errorf("write password: %w", err)
+	}
+
+	return nil
 }
 
+// Execute runs the CLI and exits with a nonzero status on error.
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Println(err)
+	client := &http.Client{Timeout: 5 * time.Second}
+	root := newRootCommand(func(ctx context.Context) (curby.Pulse, error) {
+		return curby.Latest(ctx, client)
+	})
+
+	if err := root.Execute(); err != nil {
 		os.Exit(1)
 	}
 }

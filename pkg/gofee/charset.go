@@ -2,7 +2,7 @@ package gofee
 
 import "strings"
 
-// Charset constants for lowercase letters, uppercase letters, digits, and symbols.
+// The alphabets contain only ASCII so the generator can sample by byte.
 const (
 	Lowers  = "abcdefghijklmnopqrstuvwxyz"
 	Uppers  = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -10,49 +10,28 @@ const (
 	Symbols = "!@#$%^&*()-_=+[]{}|;:,.<>?/~"
 )
 
+// PasswordConfig controls the character classes and length limits used by Generate.
 type PasswordConfig struct {
 	IncludeLowers  bool
 	IncludeUppers  bool
 	IncludeDigits  bool
 	IncludeSymbols bool
-	Type           string
+
+	// Type "pin" or "memorable" overrides the Include fields.
+	Type string
 
 	RequireClasses bool
-	MinPINLength   int
-	MinLength      int
-	MaxLength      int
+
+	// Nonpositive limits are disabled. A positive MinPINLength overrides
+	// MinLength for PINs.
+	MinPINLength int
+	MinLength    int
+	MaxLength    int
 }
 
+// BuildCharset returns the alphabet allowed by cfg.
 func BuildCharset(cfg PasswordConfig) string {
-	switch cfg.Type {
-	case "pin":
-		return Digits
-	case "memorable":
-		return Lowers + Uppers
-	}
-
-	if cfg.IncludeLowers && cfg.IncludeUppers && cfg.IncludeDigits && cfg.IncludeSymbols {
-		return Lowers + Uppers + Digits + Symbols
-	}
-
-	var b strings.Builder
-	if cfg.IncludeLowers {
-		b.WriteString(Lowers)
-	}
-
-	if cfg.IncludeUppers {
-		b.WriteString(Uppers)
-	}
-
-	if cfg.IncludeDigits {
-		b.WriteString(Digits)
-	}
-
-	if cfg.IncludeSymbols {
-		b.WriteString(Symbols)
-	}
-
-	return b.String()
+	return strings.Join(selectedSets(cfg), "")
 }
 
 func selectedSets(cfg PasswordConfig) []string {
@@ -75,6 +54,7 @@ func selectedSets(cfg PasswordConfig) []string {
 		if cfg.IncludeSymbols {
 			sets = append(sets, Symbols)
 		}
+
 		return sets
 	}
 }
