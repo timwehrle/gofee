@@ -13,9 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
-      attestations: write
-      artifact-metadata: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -37,7 +34,39 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Upload archives for attestation and smoke tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-archives
+          path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
+          if-no-files-found: error
+          overwrite: true
+
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - name: Download release archives and checksums
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-archives
+          path: dist
+
+      - name: Verify release checksums
+        working-directory: dist
+        run: sha256sum --check checksums.txt
+
       - name: Attest release archives and checksums
+        id: provenance
+        continue-on-error: true
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |
@@ -45,15 +74,18 @@ jobs:
             dist/*.zip
             dist/checksums.txt
 
-      - name: Upload archives for smoke tests
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Wait before retrying attestation
+        if: steps.provenance.outcome == 'failure'
+        run: sleep 30
+
+      - name: Retry release attestation
+        if: steps.provenance.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          name: release-smoke-archives
-          path: |
-            dist/gofee_Darwin_arm64.tar.gz
-            dist/gofee_Windows_x86_64.zip
-          if-no-files-found: error
-          overwrite: true
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/checksums.txt
 
   smoke-test:
     needs: build
@@ -72,7 +104,7 @@ jobs:
       - name: Download release archives
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-smoke-archives
+          name: release-archives
 
       - name: Smoke test release binary
         shell: pwsh
@@ -101,7 +133,7 @@ jobs:
           }
 
   publish:
-    needs: smoke-test
+    needs: [attest, smoke-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
