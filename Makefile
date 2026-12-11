@@ -24,8 +24,15 @@ audit: test
 		printf 'Unformatted Go files:\n%s\n' "$$unformatted"; exit 1; \
 	fi
 	go vet ./...
-	go run honnef.co/go/tools/cmd/staticcheck@latest -checks=all,-ST1000,-U1000 ./...
-	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+	$(MAKE) staticcheck vulncheck
+
+.PHONY: staticcheck
+staticcheck:
+	go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -checks=all,-ST1000,-U1000 ./...
+
+.PHONY: vulncheck
+vulncheck:
+	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
 .PHONY: build
 build:

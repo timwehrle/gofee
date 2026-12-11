@@ -1,7 +1,7 @@
 package main
 
-import "github.com/timwehrle/gofee/cmd"
+import "github.com/timwehrle/gofee/internal/cli"
 
 func main() {
-	cmd.Execute()
+	cli.Execute()
 }

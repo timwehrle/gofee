@@ -14,7 +14,9 @@ class Gofee < Formula
   end
 
   def install
-    ldflags = "-X github.com/timwehrle/gofee/cmd.version=#{version}"
+    # The current source archive predates the move to internal/cli.
+    cli_package = (buildpath/"internal/cli").directory? ? "internal/cli" : "cmd"
+    ldflags = "-X github.com/timwehrle/gofee/#{cli_package}.version=#{version}"
     system "go", "build", *std_go_args(ldflags: ldflags)
   end
 

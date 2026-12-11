@@ -1,4 +1,4 @@
-package gofee
+package generate
 
 import (
 	"bytes"

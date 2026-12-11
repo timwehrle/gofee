@@ -1,4 +1,4 @@
-package gofee
+package generate
 
 import (
 	"crypto/rand"
@@ -41,15 +41,9 @@ func PassphraseEntropy(wordCount int) (float64, error) {
 	return CalculateEntropy(len(passphraseWords), wordCount)
 }
 
-// GeneratePassphrase draws independent words from the EFF short word list and joins them with hyphens.
-// If beacon is non-nil, its public bytes are mixed with fresh local randomness.
-func GeneratePassphrase(wordCount int, beacon *[64]byte) (string, error) {
-	random := rand.Reader
-	if beacon != nil {
-		random = &beaconReader{value: *beacon, local: random}
-	}
-
-	return generatePassphrase(wordCount, random)
+// Passphrase draws independent words from the EFF short word list and joins them with hyphens.
+func Passphrase(wordCount int) (string, error) {
+	return generatePassphrase(wordCount, rand.Reader)
 }
 
 func generatePassphrase(wordCount int, random io.Reader) (string, error) {

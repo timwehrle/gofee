@@ -17,12 +17,11 @@ From source, run `go build .`.
 gofee --length 24
 gofee --type pin --length 6
 gofee --type memorable
-gofee --quantum
 ```
 
-- `memorable` defaults to eight short, hyphen-separated words. `--length` sets the word count (8–64).
-- `--quantum` mixes a public [CURBy pulse](https://random.colorado.edu/) with local randomness. Fetch failures stop generation.
-- `--quiet` suppresses diagnostics. The password still goes to stdout. On macOS, `gofee --quiet | pbcopy` copies it without displaying it. Clipboard history may retain it.
+`--type memorable` generates eight words by default. Use `--length` to choose 8–64 words.
+
+Use `--quiet` to print only the generated secret. On macOS, copy it with `gofee --quiet | pbcopy`.
 
 Run `gofee --help` for all flags.
 
