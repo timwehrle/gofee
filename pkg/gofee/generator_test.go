@@ -63,3 +63,21 @@ func TestGenerateWithBeaconMixesBytesBeforeSampling(t *testing.T) {
 		})
 	}
 }
+
+func TestGenerateRetriesPasswordMissingRequiredClass(t *testing.T) {
+	config := PasswordConfig{
+		IncludeLowers:  true,
+		IncludeUppers:  true,
+		RequireClasses: true,
+	}
+
+	// The first two indices draw "ab". The next two draw "aA".
+	random := strings.NewReader("\x00\x01\x00\x1a")
+	password, _, err := generate(2, config, random)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if password != "aA" {
+		t.Fatalf("got password %q, want %q", password, "aA")
+	}
+}

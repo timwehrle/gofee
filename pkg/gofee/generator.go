@@ -1,4 +1,3 @@
-// Package gofee generates passwords and PINs using cryptographic randomness.
 package gofee
 
 import (
@@ -85,26 +84,23 @@ func generate(length int, cfg PasswordConfig, random io.Reader) (string, string,
 	requireClasses := cfg.RequireClasses && len(sets) > 1
 
 	password := make([]byte, length)
-	filled := 0
-	if requireClasses {
-		for _, set := range sets {
-			if err := fillFromCharset(random, password[filled:filled+1], set); err != nil {
-				return "", "", err
-			}
-			filled++
-		}
-	}
-
-	if err := fillFromCharset(random, password[filled:], charset); err != nil {
-		return "", "", err
-	}
-
-	if requireClasses {
-		// Shuffle so required classes do not occupy fixed positions.
-		if err := secureShuffle(random, password); err != nil {
+	// Reject whole candidates so every password satisfying the class rules
+	// has the same probability.
+	for {
+		if err := fillFromCharset(random, password, charset); err != nil {
 			return "", "", err
 		}
+		if !requireClasses || containsAllClasses(string(password), sets) {
+			return string(password), charset, nil
+		}
 	}
+}
 
-	return string(password), charset, nil
+func containsAllClasses(password string, sets []string) bool {
+	for _, set := range sets {
+		if !strings.ContainsAny(password, set) {
+			return false
+		}
+	}
+	return true
 }

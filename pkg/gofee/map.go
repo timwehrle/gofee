@@ -20,17 +20,3 @@ func fillFromCharset(random io.Reader, out []byte, charset string) error {
 
 	return nil
 }
-
-func secureShuffle(random io.Reader, buf []byte) error {
-	for i := len(buf) - 1; i > 0; i-- {
-		n, err := rand.Int(random, big.NewInt(int64(i+1)))
-		if err != nil {
-			return fmt.Errorf("rng failure during shuffle: %w", err)
-		}
-
-		j := int(n.Int64())
-		buf[i], buf[j] = buf[j], buf[i]
-	}
-
-	return nil
-}
