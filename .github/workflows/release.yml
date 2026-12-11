@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -45,6 +45,67 @@ jobs:
             dist/*.zip
             dist/checksums.txt
 
+      - name: Upload archives for smoke tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-smoke-archives
+          path: |
+            dist/gofee_Darwin_arm64.tar.gz
+            dist/gofee_Windows_x86_64.zip
+          if-no-files-found: error
+          overwrite: true
+
+  smoke-test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            archive: gofee_Darwin_arm64.tar.gz
+            executable: gofee
+          - os: windows-latest
+            archive: gofee_Windows_x86_64.zip
+            executable: gofee.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Download release archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-smoke-archives
+
+      - name: Smoke test release binary
+        shell: pwsh
+        env:
+          ARCHIVE: ${{ matrix.archive }}
+          EXECUTABLE: ${{ matrix.executable }}
+        run: |
+          New-Item -ItemType Directory -Path unpacked | Out-Null
+          if ($IsWindows) {
+            Expand-Archive -LiteralPath $env:ARCHIVE -DestinationPath unpacked
+          } else {
+            tar -xzf $env:ARCHIVE -C unpacked
+            if ($LASTEXITCODE -ne 0) { throw 'Could not extract release archive' }
+          }
+
+          $binary = Join-Path ./unpacked $env:EXECUTABLE
+          $version = & $binary --version
+          $expected = "gofee version " + ($env:GITHUB_REF_NAME -creplace '^v', '')
+          if ($LASTEXITCODE -ne 0 -or $version -cne $expected) {
+            throw 'Release binary did not report the expected version'
+          }
+
+          $pin = & $binary --quiet --type pin --length 6
+          if ($LASTEXITCODE -ne 0 -or @($pin).Count -ne 1 -or $pin -notmatch '^[0-9]{6}$') {
+            throw 'Release binary did not emit exactly one six-digit PIN'
+          }
+
+  publish:
+    needs: smoke-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
       - name: Publish attested release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

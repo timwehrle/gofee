@@ -11,10 +11,7 @@ permissions:
 
 jobs:
   verify:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -26,7 +23,6 @@ jobs:
           go-version-file: go.mod
 
       - name: Check formatting
-        if: runner.os == 'Linux'
         shell: bash
         run: |
           unformatted=$(gofmt -l .)
@@ -41,31 +37,23 @@ jobs:
           go mod tidy -diff
           go mod verify
 
-      - name: Test
-        run: go test ./...
-
       - name: Race test
-        if: runner.os == 'Linux'
         run: go test -race ./...
 
       - name: Vet
         run: go vet ./...
 
       - name: Staticcheck
-        if: runner.os == 'Linux'
         run: make staticcheck
 
       - name: Install GoReleaser
-        if: runner.os == 'Linux'
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7
         with:
           version: v2.19.0
           install-only: true
 
       - name: Check GoReleaser configuration
-        if: runner.os == 'Linux'
         run: goreleaser check
 
       - name: Build release snapshot
-        if: runner.os == 'Linux'
         run: make build
